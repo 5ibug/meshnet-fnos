@@ -1,0 +1,141 @@
+# 自动打包 MeshNet 飞牛 fnOS 应用（.fpk）。
+#
+# - 推送到 main、Pull Request：测试并打包，安装包作为构建产物保留 7 天
+# - 手动运行（Actions → 构建 → Run workflow）：可以指定要打包的 MeshNet 版本
+# - 推送 tag v<版本>（如 v0.6.7，或只改了打包内容时 v0.6.7-1）：打包并发布到 GitHub Releases
+#
+# 发布流程：git tag v0.6.7 && git push origin v0.6.7
+# tag 去掉结尾的 -N 就是要打包的 MeshNet 版本，对应 5ibug/meshnet 仓库的 tag。
+name: 构建
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      meshnet_version:
+        description: 打包的 MeshNet 版本（如 0.6.7），留空使用 MeshNet 最新版本
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  GOPROXY: https://proxy.golang.org,direct
+  # 飞牛官方打包工具 https://developer.fnnas.com/docs/cli/fnpack ，固定版本并校验
+  FNPACK_VERSION: 1.3.4
+  FNPACK_SHA256: f1c8579c161b4dea79cbe193343a32a52b238a77312c73ade7672880408a0269
+
+jobs:
+  build:
+    name: 测试并打包
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 确定版本
+        id: ver
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.meshnet_version }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            pkg="${GITHUB_REF_NAME#v}"
+            mesh="${pkg%%-*}"
+          elif [[ -n "$INPUT_VERSION" ]]; then
+            mesh="${INPUT_VERSION#v}"
+            pkg="$mesh"
+          fi
+          echo "meshnet=${mesh:-}" >> "$GITHUB_OUTPUT"
+          echo "pkg=${pkg:-}" >> "$GITHUB_OUTPUT"
+
+      - name: 获取 MeshNet 源码
+        uses: actions/checkout@v7
+        with:
+          repository: 5ibug/meshnet
+          path: meshnet-src
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: 确定 MeshNet 版本
+        id: mesh
+        run: |
+          mesh="${{ steps.ver.outputs.meshnet }}"
+          mesh="${mesh:-$(tr -d '[:space:]' < meshnet-src/VERSION)}"
+          pkg="${{ steps.ver.outputs.pkg }}"
+          pkg="${pkg:-$mesh}"
+          git -C meshnet-src rev-parse --verify --quiet "refs/tags/v$mesh" >/dev/null \
+            || { echo "::error::5ibug/meshnet 没有 tag v$mesh"; exit 1; }
+          echo "MeshNet $mesh，应用包 $pkg"
+          echo "meshnet=$mesh" >> "$GITHUB_OUTPUT"
+          echo "pkg=$pkg" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: meshnet-src/go.mod
+
+      - name: 测试
+        run: |
+          go vet ./...
+          go test -race ./...
+
+      - name: 下载 fnpack
+        run: |
+          mkdir -p "$RUNNER_TEMP/fnpack"
+          curl -fsSL -o "$RUNNER_TEMP/fnpack/fnpack" "https://static2.fnnas.com/fnpack/fnpack-$FNPACK_VERSION-linux-amd64"
+          echo "$FNPACK_SHA256  $RUNNER_TEMP/fnpack/fnpack" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/fnpack/fnpack"
+
+      - name: 打包
+        env:
+          MESHNET_SRC: meshnet-src
+          MESHNET_VERSION: ${{ steps.mesh.outputs.meshnet }}
+          PKG_VERSION: ${{ steps.mesh.outputs.pkg }}
+        run: FNPACK="$RUNNER_TEMP/fnpack/fnpack" ./build.sh x86 arm
+
+      - name: 检查安装包
+        run: |
+          for f in dist/*.fpk; do
+            echo "== $f"
+            tar -tzf "$f" | grep -qx app.tgz
+            tar -xzf "$f" -O manifest | grep -E '^(appname|version|platform|checksum) '
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: meshnet-fnos-${{ steps.mesh.outputs.pkg }}
+          path: dist/*.fpk
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: 发布
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum *.fpk > SHA256SUMS.txt
+          cat > notes.md <<EOF
+          MeshNet 飞牛 fnOS 应用，内含 MeshNet 客户端 ${GITHUB_REF_NAME#v}。
+
+          - Intel / AMD 处理器的 NAS：\`MeshNet-fnos-${GITHUB_REF_NAME#v}-x86.fpk\`
+          - ARM 处理器的 NAS：\`MeshNet-fnos-${GITHUB_REF_NAME#v}-arm.fpk\`
+
+          在 fnOS 应用中心选择“手动安装”，上传对应的 .fpk。安装包未签名，安装时会提示“未经验证应用”，确认后继续即可。
+          安装和验证步骤见 [docs/安装与验证.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/安装与验证.md)。
+          EOF
+          gh release create "$GITHUB_REF_NAME" *.fpk SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --title "MeshNet for fnOS ${GITHUB_REF_NAME#v}" --notes-file notes.md
