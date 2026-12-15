@@ -1,0 +1,17 @@
+{
+  ".url": {
+    "meshnet.main": {
+      "title": "MeshNet",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "gatewayPrefix": "/app/meshnet",
+      "gatewaySocket": "app.sock",
+      "url": "/app/meshnet",
+      "allUsers": false,
+      "control": {
+        "accessPerm": "readonly"
+      }
+    }
+  }
+}

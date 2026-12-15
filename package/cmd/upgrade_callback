@@ -1,0 +1,4 @@
+#!/bin/bash
+# 安装后：确保程序可执行（打包工具会保留文件权限，这里再保险一次）
+chmod 755 "${TRIM_APPDEST}/bin/"* 2>/dev/null
+exit 0

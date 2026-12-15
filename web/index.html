@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="{{BASE}}">
+<title>MeshNet</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+
+<header class="bar">
+  <img class="logo" src="mark.svg" alt="" width="26" height="26">
+  <span class="brand">MeshNet</span>
+  <span class="pill" id="pill" role="status">正在读取状态</span>
+  <span class="account" id="account"></span>
+  <button class="tool" id="log-btn" hidden>日志</button>
+  <a class="tool" id="panel" target="_blank" rel="noopener noreferrer" hidden>网页控制台 ↗</a>
+</header>
+
+<main>
+  <div class="banner" id="readonly" hidden>你不是 NAS 管理员，只能查看状态。</div>
+  <div class="banner" id="update" hidden></div>
+  <div class="banner bad" id="problem" hidden></div>
+
+  <!-- 后台服务没运行、未登录、等待批准、已断开、连接中 -->
+  <section class="card notice" id="notice" hidden>
+    <h1 id="notice-title"></h1>
+    <p id="notice-text"></p>
+    <div id="login-form" hidden>
+      <label class="field">服务器地址
+        <input id="server" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://mesh.5ibug.net">
+      </label>
+    </div>
+    <div id="auth" hidden>
+      <a class="btn primary" id="auth-link" target="_blank" rel="noopener noreferrer">打开授权页面 ↗</a>
+      <div class="muted">授权码（请核对网页上显示的一致）</div>
+      <strong class="auth-code" id="auth-code"></strong>
+      <div class="muted" id="auth-url"></div>
+    </div>
+    <div class="actions" id="notice-actions"></div>
+  </section>
+
+  <section id="running" hidden>
+    <div class="card self">
+      <div class="self-head">
+        <div>
+          <div class="self-title"><h1 id="self-name"></h1><span class="tag">本机</span></div>
+          <div class="addr"><span id="self-ip"></span><span id="self-dns"></span></div>
+        </div>
+        <div class="actions" id="self-actions"></div>
+      </div>
+      <dl class="facts" id="facts"></dl>
+    </div>
+
+    <div class="card" id="routes-card">
+      <div class="card-head">
+        <h2>子网路由</h2>
+        <span class="muted">让其他设备经这台 NAS 访问家里的局域网</span>
+      </div>
+      <div class="routes-body">
+        <div id="routes-state"></div>
+        <div class="suggest" id="suggest"></div>
+        <label class="field">转发的网段（多个用逗号分隔，留空表示不转发）
+          <input id="routes-input" type="text" autocomplete="off" spellcheck="false" placeholder="192.168.1.0/24">
+        </label>
+        <label class="check"><input type="checkbox" id="accept-routes"> 使用其他设备转发的网段</label>
+        <div class="actions"><button class="btn primary" id="routes-save">保存</button><span class="muted" id="routes-msg"></span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>其他设备</h2>
+        <span class="muted" id="peer-count"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="peers">
+          <thead><tr><th>设备</th><th>虚拟 IP</th><th>系统</th><th>连接方式</th><th>延迟</th><th>流量（收 / 发）</th></tr></thead>
+          <tbody id="peers"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="peers-empty" hidden>还没有其他设备。在电脑或手机上安装 MeshNet，登录同一个账号即可互联。</div>
+    </div>
+  </section>
+</main>
+
+<dialog id="log-dialog">
+  <div class="dialog-head"><h2>运行日志</h2><button class="tool" id="log-refresh">刷新</button><button class="tool" id="log-close">关闭</button></div>
+  <pre id="log-text"></pre>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>
