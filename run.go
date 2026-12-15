@@ -39,7 +39,7 @@ func cmdRun(args []string) error {
 	dest := fs.String("dest", os.Getenv("TRIM_APPDEST"), "应用程序目录（TRIM_APPDEST）")
 	varDir := fs.String("var", os.Getenv("TRIM_PKGVAR"), "应用数据目录（TRIM_PKGVAR）")
 	userName := fs.String("user", os.Getenv("TRIM_USERNAME"), "网页控制台的运行用户（TRIM_USERNAME）")
-	prefix := fs.String("prefix", "/app/"+envOr("TRIM_APPNAME", appName), "fnOS 统一网关路径（/app/<appname>）")
+	prefix := fs.String("prefix", gatewayPath(envOr("TRIM_APPNAME", appName)), "fnOS 统一网关路径（与 ui/config 的 gatewayPrefix 一致）")
 	sock := fs.String("meshnet-sock", "/var/run/meshnet.sock", "meshnet 本地接口")
 	fs.Parse(args)
 	if *dest == "" || *varDir == "" {

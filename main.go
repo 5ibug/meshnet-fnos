@@ -9,10 +9,18 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 )
 
 // appName 是 fnOS 应用包名（manifest 的 appname，与开发者中心的注册包名一致，注册后不能修改）。
 const appName = "net.5ibug.mesh"
+
+// gatewayPath 是应用在 fnOS 统一网关上的路径。fnOS 只接受以 "/app/" 加上
+// 把点号换成短横线的包名开头的 gatewayPrefix（应用中心 validateSocketPrefix），
+// 否则不注册网关路由，打开应用时网关返回 404。net.5ibug.mesh → /app/net-5ibug-mesh。
+func gatewayPath(name string) string {
+	return "/app/" + strings.ReplaceAll(name, ".", "-")
+}
 
 // version 由 build.sh 通过 -ldflags "-X main.version=..." 写入。
 var version = "dev"

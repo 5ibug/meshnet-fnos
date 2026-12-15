@@ -14,8 +14,8 @@
 #                    也可以用 SIGN_KEY / SIGN_CERT 指定私钥和证书文件。私钥只放在本机，不要放进仓库或 CI
 #
 # 产物：dist/MeshNet-fnos-<版本>-{x86,arm}.fpk
-#   不签名（默认，GitHub Actions 发布的就是这种）：只能在应用中心“手动安装”，会提示“未经验证应用”
-#   签名（SIGN=1）：可以上传开发者中心
+#   不签名（默认）：只能在应用中心“手动安装”，会提示“未经验证应用”
+#   签名（SIGN=1，GitHub Actions 发布 v* 标签时也会签名）：可以上传开发者中心
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT=$PWD

@@ -72,3 +72,19 @@ func TestMeshnetCmd(t *testing.T) {
 		t.Error("应保留原有的环境变量")
 	}
 }
+
+func TestGatewayPath(t *testing.T) {
+	// fnOS 应用中心只接受以 "/app/"+点号换成短横线的包名 开头的网关路径
+	if got := gatewayPath(appName); got != "/app/net-5ibug-mesh" {
+		t.Fatalf("gatewayPath(%q) = %q", appName, got)
+	}
+	cfg, err := os.ReadFile("package/app/ui/config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"gatewayPrefix": "`, `"url": "`} {
+		if !strings.Contains(string(cfg), key+gatewayPath(appName)+`"`) {
+			t.Errorf("package/app/ui/config 的 %s 应为 %s", strings.Trim(key, `": `), gatewayPath(appName))
+		}
+	}
+}

@@ -5,9 +5,9 @@
       "icon": "images/icon_{0}.png",
       "type": "iframe",
       "protocol": "",
-      "gatewayPrefix": "/app/net.5ibug.mesh",
+      "gatewayPrefix": "/app/net-5ibug-mesh",
       "gatewaySocket": "app.sock",
-      "url": "/app/net.5ibug.mesh",
+      "url": "/app/net-5ibug-mesh",
       "allUsers": false,
       "control": {
         "accessPerm": "readonly"

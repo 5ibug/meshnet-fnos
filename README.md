@@ -69,7 +69,7 @@
                                  ├─ meshnet up --service     MeshNet 官方 Linux 客户端（root：创建虚拟网卡）
                                  └─ meshnet-fnos web         网页控制台（以应用用户运行，不是 root）
 
-fnOS 桌面 ── /app/net.5ibug.mesh（fnOS 统一网关，校验 NAS 登录）──▶ app.sock ──▶ meshnet-fnos web
+fnOS 桌面 ── /app/net-5ibug-mesh（fnOS 统一网关，校验 NAS 登录）──▶ app.sock ──▶ meshnet-fnos web
                                                                       └──▶ /var/run/meshnet.sock（MeshNet 本地接口）
 ```
 

@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-// 网页控制台：经 fnOS 统一网关（/app/net.5ibug.mesh → target/app.sock）提供界面，
+// 网页控制台：经 fnOS 统一网关（/app/net-5ibug-mesh → target/app.sock）提供界面，
 // 把操作转发给 meshnet 后台服务的本地接口（/var/run/meshnet.sock）。
 //
 // 访问控制：
@@ -37,7 +37,7 @@ func cmdWeb(args []string) error {
 	fs := flag.NewFlagSet("web", flag.ExitOnError)
 	listenFD := fs.Int("listen-fd", 0, "从这个文件描述符继承监听套接字（由 meshnet-fnos run 传入）")
 	listen := fs.String("listen", "", "监听地址：以 / 开头为 Unix 套接字，否则为 TCP 地址（开发调试用）")
-	prefix := fs.String("prefix", "/app/"+appName, "fnOS 统一网关路径（/app/<appname>）")
+	prefix := fs.String("prefix", gatewayPath(appName), "fnOS 统一网关路径（与 ui/config 的 gatewayPrefix 一致）")
 	sock := fs.String("meshnet-sock", "/var/run/meshnet.sock", "meshnet 本地接口")
 	logPath := fs.String("log", "", "日志文件（在界面上查看）")
 	noAuth := fs.Bool("insecure-no-gateway-auth", false, "不检查 fnOS 网关请求头，所有人都是管理员（仅限本机开发调试）")
@@ -171,7 +171,7 @@ func (s *webServer) static(w http.ResponseWriter, r *http.Request, p string) {
 		return
 	}
 	if p == "/index.html" {
-		// 页面里的相对地址以网关路径为基准（用户打开的是 /app/net.5ibug.mesh，不一定带结尾的 /）
+		// 页面里的相对地址以网关路径为基准（用户打开的是 /app/net-5ibug-mesh，不一定带结尾的 /）
 		b = bytes.ReplaceAll(b, []byte("{{BASE}}"), []byte(html.EscapeString(s.prefix+"/")))
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'self'")
 	}
