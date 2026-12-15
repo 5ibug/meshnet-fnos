@@ -10,8 +10,12 @@
 #   PKG_VERSION      应用包版本（默认与 meshnet 版本相同；只改了 fnOS 打包时用 0.6.7-1 这样的版本）
 #   FNPACK           飞牛官方打包工具 fnpack 的路径（默认 PATH 里的 fnpack，
 #                    或 ~/Library/Caches/meshnet-fnos/fnpack-1.3.4/fnpack）
+#   SIGN=1           用开发者证书签名（上传飞牛开发者中心必须签名）。默认使用 fnpack cert import 导入的证书，
+#                    也可以用 SIGN_KEY / SIGN_CERT 指定私钥和证书文件。私钥只放在本机，不要放进仓库或 CI
 #
-# 产物：dist/MeshNet-fnos-<版本>-{x86,arm}.fpk（未签名，只能在应用中心“手动安装”）
+# 产物：dist/MeshNet-fnos-<版本>-{x86,arm}.fpk
+#   不签名（默认，GitHub Actions 发布的就是这种）：只能在应用中心“手动安装”，会提示“未经验证应用”
+#   签名（SIGN=1）：可以上传开发者中心
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT=$PWD
@@ -27,6 +31,16 @@ if [[ -z "$FNPACK" && -x "$HOME/Library/Caches/meshnet-fnos/fnpack-1.3.4/fnpack"
   FNPACK="$HOME/Library/Caches/meshnet-fnos/fnpack-1.3.4/fnpack"
 fi
 [[ -n "$FNPACK" ]] || { echo "没有找到 fnpack：从 https://developer.fnnas.com/docs/cli/fnpack 下载，或用 FNPACK=路径 指定" >&2; exit 1; }
+
+sign_args=(--nosign)
+if [[ "${SIGN:-}" == 1 ]]; then
+  sign_args=()
+  if [[ -n "${SIGN_KEY:-}" || -n "${SIGN_CERT:-}" ]]; then
+    [[ -f "${SIGN_KEY:-}" && -f "${SIGN_CERT:-}" ]] || { echo "SIGN_KEY 和 SIGN_CERT 要同时指定为存在的文件" >&2; exit 1; }
+    sign_args=(--key "$SIGN_KEY" --cert "$SIGN_CERT")
+  fi
+  "$FNPACK" cert status >/dev/null || { echo "没有可用的开发者证书：先运行 fnpack cert import -key developer.key -crt developer.crt" >&2; exit 1; }
+fi
 
 targets=("$@")
 [[ ${#targets[@]} -gt 0 ]] || targets=(x86 arm)
@@ -64,7 +78,7 @@ for plat in "${targets[@]}"; do
 
   chmod 755 "$stage"/cmd/* "$stage"/app/bin/*
   command -v xattr >/dev/null && xattr -cr "$stage"
-  (cd "$stage" && COPYFILE_DISABLE=1 "$FNPACK" build --nosign)
+  (cd "$stage" && COPYFILE_DISABLE=1 "$FNPACK" build ${sign_args[@]+"${sign_args[@]}"})
   out="$ROOT/dist/MeshNet-fnos-$PKG_VERSION-$plat.fpk"
   mv "$stage"/*.fpk "$out"   # fnpack 以 appname 命名产物
   echo "    $out"

@@ -96,8 +96,15 @@ fnOS 桌面 ── /app/net.5ibug.mesh（fnOS 统一网关，校验 NAS 登录�
 ```bash
 ./build.sh            # dist/MeshNet-fnos-<版本>-x86.fpk 和 -arm.fpk
 ./build.sh x86        # 只打 x86_64
+SIGN=1 ./build.sh     # 用开发者证书签名（上传飞牛开发者中心需要）
 go test ./...
 ```
+
+**签名**
+- 签名用的开发者证书需要先导入一次：`fnpack cert import -key developer.key -crt developer.crt`。
+- 也可以用 `SIGN_KEY` / `SIGN_CERT` 直接指定私钥和证书文件。
+- 私钥只保存在打包的电脑上，不要放进仓库或 CI。
+- GitHub Actions 发布的是未签名包，用于手动安装。
 
 **版本**
 - 默认打包 MeshNet 仓库 `VERSION` 文件里的版本，从对应的 tag `v<版本>` 导出源码编译。
