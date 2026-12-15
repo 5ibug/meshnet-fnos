@@ -2,7 +2,11 @@
 #
 # - 推送到 main、Pull Request：测试并打包，安装包作为构建产物保留 7 天
 # - 手动运行（Actions → 构建 → Run workflow）：可以指定要打包的 MeshNet 版本
-# - 推送 tag v<版本>（如 v0.6.7，或只改了打包内容时 v0.6.7-1）：打包并发布到 GitHub Releases
+# - 推送 tag v<版本>（如 v0.6.7，或只改了打包内容时 v0.6.7-1）：用开发者证书签名打包，发布到 GitHub Releases
+#
+# 签名：开发者私钥和证书保存在 GitHub 环境 fnos-signing 的 Secrets（FNOS_SIGN_KEY / FNOS_SIGN_CERT）里，
+# 这个环境只允许 v* tag 的运行使用；推送 main 和 Pull Request 打的是未签名包，拿不到私钥。
+# 更换证书后要同时更新 Secrets 和下面的 FNOS_CERT_SHA256。
 #
 # 发布流程：git tag v0.6.7 && git push origin v0.6.7
 # tag 去掉结尾的 -N 就是要打包的 MeshNet 版本，对应 5ibug/meshnet 仓库的 tag。
@@ -27,11 +31,16 @@ env:
   # 飞牛官方打包工具 https://developer.fnnas.com/docs/cli/fnpack ，固定版本并校验
   FNPACK_VERSION: 1.3.4
   FNPACK_SHA256: f1c8579c161b4dea79cbe193343a32a52b238a77312c73ade7672880408a0269
+  # 开发者证书指纹（fnpack cert status 中的 SHA256）：签名后检查包确实用这张证书签名
+  FNOS_CERT_SHA256: 51db3e29fb689cacadc0b46acf881ef8ef9315fe975c2b5497a8d7ff4379cd03
 
 jobs:
   build:
     name: 测试并打包
     runs-on: ubuntu-latest
+    outputs:
+      meshnet: ${{ steps.mesh.outputs.meshnet }}
+      pkg: ${{ steps.mesh.outputs.pkg }}
     steps:
       - uses: actions/checkout@v7
 
@@ -109,10 +118,57 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  sign:
+    name: 签名打包
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: fnos-signing
+    steps:
+      - uses: actions/checkout@v7
+      - name: 获取 MeshNet 源码
+        uses: actions/checkout@v7
+        with:
+          repository: 5ibug/meshnet
+          path: meshnet-src
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: meshnet-src/go.mod
+      - name: 下载 fnpack
+        run: |
+          mkdir -p "$RUNNER_TEMP/fnpack"
+          curl -fsSL -o "$RUNNER_TEMP/fnpack/fnpack" "https://static2.fnnas.com/fnpack/fnpack-$FNPACK_VERSION-linux-amd64"
+          echo "$FNPACK_SHA256  $RUNNER_TEMP/fnpack/fnpack" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/fnpack/fnpack"
+      - name: 签名打包
+        env:
+          MESHNET_SRC: meshnet-src
+          MESHNET_VERSION: ${{ needs.build.outputs.meshnet }}
+          PKG_VERSION: ${{ needs.build.outputs.pkg }}
+          FNOS_SIGN_KEY: ${{ secrets.FNOS_SIGN_KEY }}
+          FNOS_SIGN_CERT: ${{ secrets.FNOS_SIGN_CERT }}
+        run: |
+          [[ -n "$FNOS_SIGN_KEY" && -n "$FNOS_SIGN_CERT" ]] || { echo "::error::环境 fnos-signing 缺少 FNOS_SIGN_KEY / FNOS_SIGN_CERT"; exit 1; }
+          keydir="$RUNNER_TEMP/sign"
+          (umask 077 && mkdir -p "$keydir" && printf '%s\n' "$FNOS_SIGN_KEY" > "$keydir/developer.key" && printf '%s\n' "$FNOS_SIGN_CERT" > "$keydir/developer.crt")
+          trap 'rm -rf "$keydir"' EXIT
+          SIGN=1 SIGN_KEY="$keydir/developer.key" SIGN_CERT="$keydir/developer.crt" \
+            FNPACK="$RUNNER_TEMP/fnpack/fnpack" ./build.sh x86 arm
+      - name: 校验签名
+        run: EXPECT_CERT_SHA256="$FNOS_CERT_SHA256" scripts/verify-signature.sh dist/*.fpk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: meshnet-fnos-signed-${{ needs.build.outputs.pkg }}
+          path: dist/*.fpk
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: 发布
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, sign]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -120,8 +176,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          name: meshnet-fnos-signed-${{ needs.build.outputs.pkg }}
           path: dist
-          merge-multiple: true
       - name: 创建 Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -134,7 +190,8 @@ jobs:
           - Intel / AMD 处理器的 NAS：\`MeshNet-fnos-${GITHUB_REF_NAME#v}-x86.fpk\`
           - ARM 处理器的 NAS：\`MeshNet-fnos-${GITHUB_REF_NAME#v}-arm.fpk\`
 
-          在 fnOS 应用中心选择“手动安装”，上传对应的 .fpk。安装包未签名，安装时会提示“未经验证应用”，确认后继续即可。
+          在 fnOS 应用中心选择“手动安装”，上传对应的 .fpk。安装包已用开发者证书签名。
+          从包名为 \`meshnet\` 的旧版升级时，需要先在应用中心卸载旧版，再安装并重新登录。
           安装和验证步骤见 [docs/安装与验证.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/安装与验证.md)。
           EOF
           gh release create "$GITHUB_REF_NAME" *.fpk SHA256SUMS.txt \

@@ -101,10 +101,10 @@ go test ./...
 ```
 
 **签名**
-- 签名用的开发者证书需要先导入一次：`fnpack cert import -key developer.key -crt developer.crt`。
+- 本机签名前先导入一次开发者证书：`fnpack cert import -key developer.key -crt developer.crt`。
 - 也可以用 `SIGN_KEY` / `SIGN_CERT` 直接指定私钥和证书文件。
-- 私钥只保存在打包的电脑上，不要放进仓库或 CI。
-- GitHub Actions 发布的是未签名包，用于手动安装。
+- 私钥不要提交到仓库。
+- 校验签名包：`scripts/verify-signature.sh dist/*.fpk`。
 
 **版本**
 - 默认打包 MeshNet 仓库 `VERSION` 文件里的版本，从对应的 tag `v<版本>` 导出源码编译。
@@ -125,11 +125,13 @@ GitHub Actions（[.github/workflows/build.yml](.github/workflows/build.yml)）�
 |---|---|
 | 推送到 main、Pull Request | 测试并打包，安装包作为构建产物保留 7 天 |
 | 手动运行（Actions → 构建 → Run workflow） | 同上，可以指定 MeshNet 版本 |
-| 推送 tag `v<版本>` | 打包并发布到 Releases，附 SHA256 校验值 |
+| 推送 tag `v<版本>` | 用开发者证书签名打包，校验签名后发布到 Releases，附 SHA256 校验值 |
 
 - 发布新版本：`git tag v0.6.7 && git push origin v0.6.7`。
 - tag 去掉结尾的 `-N`，就是要打包的 MeshNet 版本。
 - fnpack 从飞牛官方地址下载，并校验 SHA256。
+- 签名用的私钥和证书保存在 GitHub 环境 `fnos-signing` 的 Secrets（`FNOS_SIGN_KEY`、`FNOS_SIGN_CERT`）里。这个环境只允许 `v*` tag 的运行使用；推送 main 和 Pull Request 打的是未签名包，拿不到私钥。
+- 签名后会检查证书指纹是否与工作流里的 `FNOS_CERT_SHA256` 一致。更换证书时，要同时更新 Secrets 和这个值。
 
 ## 目录
 

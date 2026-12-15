@@ -38,8 +38,9 @@ if [[ "${SIGN:-}" == 1 ]]; then
   if [[ -n "${SIGN_KEY:-}" || -n "${SIGN_CERT:-}" ]]; then
     [[ -f "${SIGN_KEY:-}" && -f "${SIGN_CERT:-}" ]] || { echo "SIGN_KEY 和 SIGN_CERT 要同时指定为存在的文件" >&2; exit 1; }
     sign_args=(--key "$SIGN_KEY" --cert "$SIGN_CERT")
+  else
+    "$FNPACK" cert status >/dev/null || { echo "没有可用的开发者证书：先运行 fnpack cert import -key developer.key -crt developer.crt" >&2; exit 1; }
   fi
-  "$FNPACK" cert status >/dev/null || { echo "没有可用的开发者证书：先运行 fnpack cert import -key developer.key -crt developer.crt" >&2; exit 1; }
 fi
 
 targets=("$@")
