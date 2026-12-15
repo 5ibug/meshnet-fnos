@@ -55,7 +55,9 @@ for plat in "${targets[@]}"; do
     package/manifest.in > "$stage/manifest"
   cp LICENSE "$stage/LICENSE"
 
-  (cd "$msrc" && GOOS=linux GOARCH=$goarch CGO_ENABLED=0 go build -trimpath \
+  # meshnet 源码是从 tag 导出的（不是 git 仓库），放在本仓库的 dist/ 下：
+  # 不关掉 -buildvcs 的话，Go 会把本仓库的提交号记成 meshnet 的构建来源
+  (cd "$msrc" && GOOS=linux GOARCH=$goarch CGO_ENABLED=0 go build -trimpath -buildvcs=false \
     -ldflags "-s -w -X main.version=$MESHNET_VERSION" -o "$stage/app/bin/meshnet" ./cmd/meshnet)
   GOOS=linux GOARCH=$goarch CGO_ENABLED=0 go build -trimpath \
     -ldflags "-s -w -X main.version=$PKG_VERSION" -o "$stage/app/bin/meshnet-fnos" .
