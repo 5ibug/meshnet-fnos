@@ -66,6 +66,6 @@ for plat in "${targets[@]}"; do
   command -v xattr >/dev/null && xattr -cr "$stage"
   (cd "$stage" && COPYFILE_DISABLE=1 "$FNPACK" build --nosign)
   out="$ROOT/dist/MeshNet-fnos-$PKG_VERSION-$plat.fpk"
-  mv "$stage/meshnet.fpk" "$out"
+  mv "$stage"/*.fpk "$out"   # fnpack 以 appname 命名产物
   echo "    $out"
 done

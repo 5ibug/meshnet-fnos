@@ -11,6 +11,9 @@ import (
 	"os"
 )
 
+// appName 是 fnOS 应用包名（manifest 的 appname，与开发者中心的注册包名一致，注册后不能修改）。
+const appName = "net.5ibug.mesh"
+
 // version 由 build.sh 通过 -ldflags "-X main.version=..." 写入。
 var version = "dev"
 

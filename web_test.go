@@ -59,7 +59,7 @@ func newFakeMeshnet(t *testing.T) *fakeMeshnet {
 }
 
 func newTestServer(sock string) *webServer {
-	return &webServer{prefix: "/app/meshnet", mesh: &meshClient{sock: sock}, lan: func() []string { return []string{"192.168.1.0/24"} }}
+	return &webServer{prefix: "/app/net.5ibug.mesh", mesh: &meshClient{sock: sock}, lan: func() []string { return []string{"192.168.1.0/24"} }}
 }
 
 type reqOpt func(*http.Request)
@@ -96,7 +96,7 @@ func do(s *webServer, method, path, body string, opts ...reqOpt) *httptest.Respo
 
 func TestRequiresGateway(t *testing.T) {
 	s := newTestServer("/nonexistent")
-	for _, p := range []string{"/app/meshnet/", "/app/meshnet/api/status", "/api/info"} {
+	for _, p := range []string{"/app/net.5ibug.mesh/", "/app/net.5ibug.mesh/api/status", "/api/info"} {
 		if w := do(s, "GET", p, ""); w.Code != http.StatusForbidden {
 			t.Errorf("%s 没有网关请求头应拒绝，得到 %d", p, w.Code)
 		}
@@ -105,16 +105,16 @@ func TestRequiresGateway(t *testing.T) {
 
 func TestIndexBase(t *testing.T) {
 	s := newTestServer("/nonexistent")
-	for _, p := range []string{"/app/meshnet", "/app/meshnet/", "/"} {
+	for _, p := range []string{"/app/net.5ibug.mesh", "/app/net.5ibug.mesh/", "/"} {
 		w := do(s, "GET", p, "", normalUser)
-		if w.Code != 200 || !strings.Contains(w.Body.String(), `<base href="/app/meshnet/">`) {
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `<base href="/app/net.5ibug.mesh/">`) {
 			t.Errorf("%s: %d %.200s", p, w.Code, w.Body.String())
 		}
 	}
-	if w := do(s, "GET", "/app/meshnet/app.js", "", normalUser); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
+	if w := do(s, "GET", "/app/net.5ibug.mesh/app.js", "", normalUser); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
 		t.Errorf("app.js: %d %s", w.Code, w.Header().Get("Content-Type"))
 	}
-	if w := do(s, "GET", "/app/meshnet/../main.go", "", normalUser); w.Code != 404 {
+	if w := do(s, "GET", "/app/net.5ibug.mesh/../main.go", "", normalUser); w.Code != 404 {
 		t.Errorf("路径穿越应 404，得到 %d", w.Code)
 	}
 }
@@ -122,13 +122,13 @@ func TestIndexBase(t *testing.T) {
 func TestStatus(t *testing.T) {
 	f := newFakeMeshnet(t)
 	s := newTestServer(f.sock)
-	w := do(s, "GET", "/app/meshnet/api/status", "", normalUser)
+	w := do(s, "GET", "/app/net.5ibug.mesh/api/status", "", normalUser)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"running"`) {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 	// 后台服务没运行
 	s = newTestServer(filepath.Join(filepath.Dir(f.sock), "none.sock"))
-	w = do(s, "GET", "/app/meshnet/api/status", "", normalUser)
+	w = do(s, "GET", "/app/net.5ibug.mesh/api/status", "", normalUser)
 	var st map[string]string
 	json.Unmarshal(w.Body.Bytes(), &st)
 	if w.Code != 200 || st["state"] != "service_down" {
@@ -138,7 +138,7 @@ func TestStatus(t *testing.T) {
 
 func TestInfo(t *testing.T) {
 	s := newTestServer("/nonexistent")
-	w := do(s, "GET", "/app/meshnet/api/info", "", admin)
+	w := do(s, "GET", "/app/net.5ibug.mesh/api/info", "", admin)
 	var info struct {
 		Admin bool     `json:"admin"`
 		User  string   `json:"user"`
@@ -153,19 +153,19 @@ func TestInfo(t *testing.T) {
 func TestControlPermissions(t *testing.T) {
 	f := newFakeMeshnet(t)
 	s := newTestServer(f.sock)
-	if w := do(s, "POST", "/app/meshnet/api/down", "", admin); w.Code != 403 {
+	if w := do(s, "POST", "/app/net.5ibug.mesh/api/down", "", admin); w.Code != 403 {
 		t.Errorf("缺少 X-MeshNet-Request 应拒绝，得到 %d", w.Code)
 	}
-	if w := do(s, "POST", "/app/meshnet/api/down", "", normalUser, fromPage); w.Code != 403 {
+	if w := do(s, "POST", "/app/net.5ibug.mesh/api/down", "", normalUser, fromPage); w.Code != 403 {
 		t.Errorf("非管理员应拒绝，得到 %d", w.Code)
 	}
-	if w := do(s, "POST", "/app/meshnet/api/down", "", admin, fromPage, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }); w.Code != 403 {
+	if w := do(s, "POST", "/app/net.5ibug.mesh/api/down", "", admin, fromPage, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }); w.Code != 403 {
 		t.Errorf("跨站请求应拒绝，得到 %d", w.Code)
 	}
 	if len(f.reqs) != 0 {
 		t.Fatalf("被拒绝的请求不应转发：%v", f.reqs)
 	}
-	if w := do(s, "POST", "/app/meshnet/api/down", "", admin, fromPage); w.Code != 200 {
+	if w := do(s, "POST", "/app/net.5ibug.mesh/api/down", "", admin, fromPage); w.Code != 200 {
 		t.Errorf("管理员断开：%d %s", w.Code, w.Body.String())
 	}
 	if len(f.reqs) != 1 || f.reqs[0] != "POST /down" {
@@ -173,7 +173,7 @@ func TestControlPermissions(t *testing.T) {
 	}
 	// meshnet 拒绝（operator_uid 不对）时给出可操作的提示
 	f.code = 403
-	w := do(s, "POST", "/app/meshnet/api/up", "", admin, fromPage)
+	w := do(s, "POST", "/app/net.5ibug.mesh/api/up", "", admin, fromPage)
 	if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "重新启动") {
 		t.Errorf("%d %s", w.Code, w.Body.String())
 	}
@@ -182,7 +182,7 @@ func TestControlPermissions(t *testing.T) {
 func TestLogin(t *testing.T) {
 	f := newFakeMeshnet(t)
 	s := newTestServer(f.sock)
-	w := do(s, "POST", "/app/meshnet/api/login", `{"server":"mesh.example.com/"}`, admin, fromPage)
+	w := do(s, "POST", "/app/net.5ibug.mesh/api/login", `{"server":"mesh.example.com/"}`, admin, fromPage)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "ABCD") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
@@ -190,12 +190,12 @@ func TestLogin(t *testing.T) {
 		t.Fatalf("转发的内容：%s", f.body["/login"])
 	}
 	for _, bad := range []string{`{"server":"ftp://x"}`, `{"server":"https://user:pw@x"}`, `{"server":"https://"}`} {
-		if w := do(s, "POST", "/app/meshnet/api/login", bad, admin, fromPage); w.Code != 400 {
+		if w := do(s, "POST", "/app/net.5ibug.mesh/api/login", bad, admin, fromPage); w.Code != 400 {
 			t.Errorf("%s 应拒绝，得到 %d", bad, w.Code)
 		}
 	}
 	// 空服务器地址：使用已保存的或默认服务器
-	if w := do(s, "POST", "/app/meshnet/api/login", `{"server":""}`, admin, fromPage); w.Code != 200 {
+	if w := do(s, "POST", "/app/net.5ibug.mesh/api/login", `{"server":""}`, admin, fromPage); w.Code != 200 {
 		t.Errorf("%d", w.Code)
 	}
 }
@@ -203,7 +203,7 @@ func TestLogin(t *testing.T) {
 func TestPrefs(t *testing.T) {
 	f := newFakeMeshnet(t)
 	s := newTestServer(f.sock)
-	w := do(s, "POST", "/app/meshnet/api/prefs", `{"advertise_routes":["192.168.1.0/24"," 192.168.1.0/24","10.0.0.0/8"],"accept_routes":false}`, admin, fromPage)
+	w := do(s, "POST", "/app/net.5ibug.mesh/api/prefs", `{"advertise_routes":["192.168.1.0/24"," 192.168.1.0/24","10.0.0.0/8"],"accept_routes":false}`, admin, fromPage)
 	if w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
@@ -213,12 +213,12 @@ func TestPrefs(t *testing.T) {
 		t.Fatalf("转发的内容：%s", f.body["/prefs"])
 	}
 	// 清空网段要发送 []（null 在旧版 meshnet 里表示不修改）
-	do(s, "POST", "/app/meshnet/api/prefs", `{"advertise_routes":[]}`, admin, fromPage)
+	do(s, "POST", "/app/net.5ibug.mesh/api/prefs", `{"advertise_routes":[]}`, admin, fromPage)
 	if f.body["/prefs"] != `{"advertise_routes":[]}` {
 		t.Fatalf("清空网段：%s", f.body["/prefs"])
 	}
 	for _, bad := range []string{`{"advertise_routes":["192.168.1.5/24"]}`, `{"advertise_routes":["abc"]}`, `{}`, `not json`} {
-		if w := do(s, "POST", "/app/meshnet/api/prefs", bad, admin, fromPage); w.Code != 400 {
+		if w := do(s, "POST", "/app/net.5ibug.mesh/api/prefs", bad, admin, fromPage); w.Code != 400 {
 			t.Errorf("%s 应拒绝，得到 %d", bad, w.Code)
 		}
 	}
@@ -245,10 +245,10 @@ func TestLog(t *testing.T) {
 
 	s := newTestServer("/nonexistent")
 	s.logPath = path
-	if w := do(s, "GET", "/app/meshnet/api/log", "", normalUser); w.Code != 403 {
+	if w := do(s, "GET", "/app/net.5ibug.mesh/api/log", "", normalUser); w.Code != 403 {
 		t.Errorf("非管理员不能看日志，得到 %d", w.Code)
 	}
-	if w := do(s, "GET", "/app/meshnet/api/log", "", admin); w.Code != 200 || !strings.Contains(w.Body.String(), "第 19 行") {
+	if w := do(s, "GET", "/app/net.5ibug.mesh/api/log", "", admin); w.Code != 200 || !strings.Contains(w.Body.String(), "第 19 行") {
 		t.Errorf("%d %s", w.Code, w.Body.String())
 	}
 }

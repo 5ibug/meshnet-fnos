@@ -59,16 +59,16 @@ func TestSupervise(t *testing.T) {
 }
 
 func TestMeshnetCmd(t *testing.T) {
-	t.Setenv("TRIM_APPNAME", "meshnet")
-	c := meshnetCmd("/var/apps/meshnet/target/bin/meshnet", "/var/apps/meshnet/var/meshnet/state.json")
-	want := []string{"/var/apps/meshnet/target/bin/meshnet", "up", "--service", "--state", "/var/apps/meshnet/var/meshnet/state.json"}
+	t.Setenv("TRIM_APPNAME", "net.5ibug.mesh")
+	c := meshnetCmd("/var/apps/net.5ibug.mesh/target/bin/meshnet", "/var/apps/net.5ibug.mesh/var/meshnet/state.json")
+	want := []string{"/var/apps/net.5ibug.mesh/target/bin/meshnet", "up", "--service", "--state", "/var/apps/net.5ibug.mesh/var/meshnet/state.json"}
 	if !slices.Equal(c.Args, want) {
 		t.Errorf("参数：%q", c.Args)
 	}
 	if !slices.Contains(c.Env, "MESHNET_OS=fnos") {
 		t.Error("没有设置 MESHNET_OS=fnos")
 	}
-	if !slices.Contains(c.Env, "TRIM_APPNAME=meshnet") || len(c.Env) != len(os.Environ())+1 {
+	if !slices.Contains(c.Env, "TRIM_APPNAME=net.5ibug.mesh") || len(c.Env) != len(os.Environ())+1 {
 		t.Error("应保留原有的环境变量")
 	}
 }

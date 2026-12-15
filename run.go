@@ -39,7 +39,7 @@ func cmdRun(args []string) error {
 	dest := fs.String("dest", os.Getenv("TRIM_APPDEST"), "应用程序目录（TRIM_APPDEST）")
 	varDir := fs.String("var", os.Getenv("TRIM_PKGVAR"), "应用数据目录（TRIM_PKGVAR）")
 	userName := fs.String("user", os.Getenv("TRIM_USERNAME"), "网页控制台的运行用户（TRIM_USERNAME）")
-	prefix := fs.String("prefix", "/app/meshnet", "fnOS 统一网关路径")
+	prefix := fs.String("prefix", "/app/"+envOr("TRIM_APPNAME", appName), "fnOS 统一网关路径（/app/<appname>）")
 	sock := fs.String("meshnet-sock", "/var/run/meshnet.sock", "meshnet 本地接口")
 	fs.Parse(args)
 	if *dest == "" || *varDir == "" {
@@ -57,7 +57,7 @@ func cmdRun(args []string) error {
 	// 这台 NAS 上已经有 meshnet 在运行（例如用命令行 meshnet install 装过系统服务）：两者会抢同一个本地接口和虚拟网卡
 	if c, err := net.DialTimeout("unix", *sock, time.Second); err == nil {
 		c.Close()
-		return errors.New("这台 NAS 上已经有 MeshNet 客户端在运行（可能是用命令行安装的系统服务）。请先停止它：sudo meshnet uninstall，然后重新启动本应用")
+		return errors.New("这台 NAS 上已经有 MeshNet 客户端在运行：可能是旧版 MeshNet 应用（包名 meshnet，请在应用中心卸载），或用命令行安装的系统服务（请运行 sudo meshnet uninstall）。处理后重新启动本应用")
 	}
 
 	stateDir := filepath.Join(*varDir, "meshnet")

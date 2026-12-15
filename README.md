@@ -51,6 +51,10 @@
   sudo meshnet uninstall
   ```
 
+**之前装过 0.6.8 或更早的版本？**
+- 应用包名从 `meshnet` 改为 `net.5ibug.mesh`，fnOS 会把它当成另一个应用。
+- 请先在应用中心卸载旧的 MeshNet，再安装新版，然后重新登录。
+
 **怎么升级？**
 - 下载新版本的 `.fpk`，在应用中心手动安装即可，登录状态会保留。
 - 请不要在 NAS 上运行 `meshnet update`。
@@ -65,13 +69,13 @@
                                  ├─ meshnet up --service     MeshNet 官方 Linux 客户端（root：创建虚拟网卡）
                                  └─ meshnet-fnos web         网页控制台（以应用用户运行，不是 root）
 
-fnOS 桌面 ── /app/meshnet（fnOS 统一网关，校验 NAS 登录）──▶ app.sock ──▶ meshnet-fnos web
+fnOS 桌面 ── /app/net.5ibug.mesh（fnOS 统一网关，校验 NAS 登录）──▶ app.sock ──▶ meshnet-fnos web
                                                                       └──▶ /var/run/meshnet.sock（MeshNet 本地接口）
 ```
 
 **meshnet**
 - 安装包内的 `meshnet` 由 MeshNet 对应版本的源码编译，没有任何修改。
-- 状态文件（含设备私钥）保存在 `/var/apps/meshnet/var/meshnet/`，只有 root 能读。
+- 状态文件（含设备私钥）保存在 `/var/apps/net.5ibug.mesh/var/meshnet/`，只有 root 能读。
 
 **meshnet-fnos run**
 - 看护两个子进程，意外退出时自动重启。
@@ -129,6 +133,8 @@ GitHub Actions（[.github/workflows/build.yml](.github/workflows/build.yml)）�
 | `package/` | fnOS 应用包源码：`manifest.in`、`cmd/` 启停脚本、`config/`、`app/ui/` 桌面入口、图标 |
 | `build.sh` | 构建脚本 |
 | `docs/` | 安装与验证说明 |
+
+应用包名（manifest 的 `appname`）是 `net.5ibug.mesh`，与飞牛开发者中心的注册包名一致，不能修改。
 
 ## 许可
 

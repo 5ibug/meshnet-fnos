@@ -1,4 +1,4 @@
-appname               = meshnet
+appname               = net.5ibug.mesh
 version               = @VERSION@
 display_name          = MeshNet
 desc                  = 让这台 NAS 加入 MeshNet 虚拟组网：在外面也能用虚拟 IP 访问 NAS，还可以把 NAS 设为子网路由，访问家里的局域网。需要 MeshNet 账号（<a href="https://mesh.5ibug.net" target="_blank">mesh.5ibug.net</a>）。
@@ -10,7 +10,7 @@ distributor           = MeshNet
 distributor_url       = https://mesh.5ibug.net
 os_min_version        = 1.1.3100
 desktop_uidir         = ui
-desktop_applaunchname = meshnet.main
+desktop_applaunchname = net.5ibug.mesh.main
 ctl_stop              = true
 checkport             = false
 disable_authorization_path = true

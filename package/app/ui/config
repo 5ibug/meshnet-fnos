@@ -1,13 +1,13 @@
 {
   ".url": {
-    "meshnet.main": {
+    "net.5ibug.mesh.main": {
       "title": "MeshNet",
       "icon": "images/icon_{0}.png",
       "type": "iframe",
       "protocol": "",
-      "gatewayPrefix": "/app/meshnet",
+      "gatewayPrefix": "/app/net.5ibug.mesh",
       "gatewaySocket": "app.sock",
-      "url": "/app/meshnet",
+      "url": "/app/net.5ibug.mesh",
       "allUsers": false,
       "control": {
         "accessPerm": "readonly"
