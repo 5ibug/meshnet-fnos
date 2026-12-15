@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -54,5 +55,20 @@ func TestSupervise(t *testing.T) {
 	log, _ := os.ReadFile(filepath.Join(dir, "log"))
 	if !strings.Contains(string(log), "[flaky] 输出一行") || !strings.Contains(string(log), "flaky 已退出") {
 		t.Errorf("日志：%s", log)
+	}
+}
+
+func TestMeshnetCmd(t *testing.T) {
+	t.Setenv("TRIM_APPNAME", "meshnet")
+	c := meshnetCmd("/var/apps/meshnet/target/bin/meshnet", "/var/apps/meshnet/var/meshnet/state.json")
+	want := []string{"/var/apps/meshnet/target/bin/meshnet", "up", "--service", "--state", "/var/apps/meshnet/var/meshnet/state.json"}
+	if !slices.Equal(c.Args, want) {
+		t.Errorf("参数：%q", c.Args)
+	}
+	if !slices.Contains(c.Env, "MESHNET_OS=fnos") {
+		t.Error("没有设置 MESHNET_OS=fnos")
+	}
+	if !slices.Contains(c.Env, "TRIM_APPNAME=meshnet") || len(c.Env) != len(os.Environ())+1 {
+		t.Error("应保留原有的环境变量")
 	}
 }

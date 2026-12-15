@@ -111,11 +111,7 @@ func cmdRun(args []string) error {
 
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go supervise(ctx, &wg, lg, "meshnet", func() *exec.Cmd {
-		c := exec.Command(meshnetBin, "up", "--service", "--state", statePath)
-		c.SysProcAttr = childAttr(-1, -1)
-		return c
-	})
+	go supervise(ctx, &wg, lg, "meshnet", func() *exec.Cmd { return meshnetCmd(meshnetBin, statePath) })
 	go supervise(ctx, &wg, lg, "web", func() *exec.Cmd {
 		c := exec.Command(self, "web", "--listen-fd", "3", "--prefix", *prefix, "--meshnet-sock", *sock,
 			"--log", filepath.Join(*varDir, logName))
@@ -194,6 +190,16 @@ func supervise(ctx context.Context, wg *sync.WaitGroup, lg *logFile, name string
 		}
 		backoff = min(backoff*2, 30*time.Second)
 	}
+}
+
+// meshnetCmd 返回运行 meshnet 后台服务的命令（root）。
+// MESHNET_OS=fnos 让 meshnet 向服务器上报系统为飞牛 fnOS（网页上显示 NAS 图标）；
+// 不认识这个变量的旧版 meshnet 会忽略它。其他环境变量原样保留。
+func meshnetCmd(bin, statePath string) *exec.Cmd {
+	c := exec.Command(bin, "up", "--service", "--state", statePath)
+	c.Env = append(os.Environ(), "MESHNET_OS=fnos")
+	c.SysProcAttr = childAttr(-1, -1)
+	return c
 }
 
 func exitText(err error) string {
