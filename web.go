@@ -145,13 +145,21 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "POST /api/login":
 		s.login(w, r)
 	case "POST /api/up":
-		s.forward(w, r, "/up", nil)
+		s.forward(w, r, "POST", "/up", nil)
 	case "POST /api/down":
-		s.forward(w, r, "/down", nil)
+		s.forward(w, r, "POST", "/down", nil)
 	case "POST /api/logout":
-		s.forward(w, r, "/logout", nil)
+		s.forward(w, r, "POST", "/logout", nil)
 	case "POST /api/prefs":
 		s.prefs(w, r)
+	case "GET /api/messages":
+		s.forward(w, r, "GET", "/messages", nil)
+	case "POST /api/messages/read":
+		s.markRead(w, r)
+	case "GET /api/links":
+		s.forward(w, r, "GET", "/links", nil)
+	case "POST /api/ping":
+		s.ping(w, r)
 	default:
 		writeErr(w, http.StatusNotFound, "没有这个接口")
 	}
@@ -235,7 +243,7 @@ func (s *webServer) login(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Server = strings.TrimRight(u.String(), "/")
 	}
-	s.forward(w, r, "/login", map[string]string{"server": req.Server})
+	s.forward(w, r, "POST", "/login", map[string]string{"server": req.Server})
 }
 
 func (s *webServer) prefs(w http.ResponseWriter, r *http.Request) {
@@ -263,7 +271,46 @@ func (s *webServer) prefs(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "没有要修改的设置")
 		return
 	}
-	s.forward(w, r, "/prefs", out)
+	s.forward(w, r, "POST", "/prefs", out)
+}
+
+// markRead 标记消息已读。必须给出具体的消息 ID：后台服务把空列表当成“全部已读”，
+// 会连同还没弹出的强制公告一起标记，所以这里不允许。
+func (s *webServer) markRead(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs []int64 `json:"ids"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(req.IDs) == 0 || len(req.IDs) > 500 {
+		writeErr(w, http.StatusBadRequest, "请指定要标记的消息")
+		return
+	}
+	s.forward(w, r, "POST", "/messages/read", map[string]any{"ids": req.IDs})
+}
+
+// ping 检测本机到一台设备的延迟（对端用虚拟 IP 指定）。
+func (s *webServer) ping(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Peer  string `json:"peer"`
+		Count int    `json:"count"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ip, err := netip.ParseAddr(strings.TrimSpace(req.Peer))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "请用虚拟 IP 指定要检测的设备")
+		return
+	}
+	if req.Count <= 0 {
+		req.Count = 5
+	}
+	req.Count = min(req.Count, 10)
+	s.forward(w, r, "POST", "/ping", map[string]any{"peer": ip.String(), "count": req.Count})
 }
 
 // parseRoutes 检查网段格式（如 192.168.1.0/24），去掉重复；返回非 nil 切片（编码为 []，表示清空）。
@@ -290,14 +337,14 @@ func parseRoutes(in []string) ([]string, error) {
 	return out, nil
 }
 
-// forward 把操作转发给 meshnet 本地接口，原样返回结果。
-func (s *webServer) forward(w http.ResponseWriter, r *http.Request, path string, body any) {
+// forward 把请求转发给 meshnet 本地接口，原样返回结果。
+func (s *webServer) forward(w http.ResponseWriter, r *http.Request, method, path string, body any) {
 	var rd io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
 		rd = bytes.NewReader(b)
 	}
-	code, resp, err := s.mesh.do(r.Context(), "POST", path, rd)
+	code, resp, err := s.mesh.do(r.Context(), method, path, rd)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return

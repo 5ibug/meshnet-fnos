@@ -120,7 +120,7 @@ h2 { font-size: 16px; }
 
 .table-wrap { overflow-x: auto; padding: 8px 8px 12px; }
 .peers { width: 100%; border-collapse: collapse; }
-.peers th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 8px 12px; }
+.peers th { white-space: nowrap; text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 8px 12px; }
 .peers td { padding: 10px 12px; border-top: 1px solid var(--line); white-space: nowrap; }
 .peers td.name { white-space: normal; min-width: 170px; }
 .peers .dns { overflow-wrap: anywhere; }
@@ -129,10 +129,35 @@ h2 { font-size: 16px; }
 .peers tr.off td { color: var(--muted); }
 .empty { padding: 8px 20px 24px; color: var(--muted); }
 
-dialog { width: min(92vw, 960px); border: 1px solid var(--line); border-radius: 14px; padding: 0; background: var(--panel); color: var(--ink); }
+dialog { margin: auto; width: min(92vw, 960px); border: 1px solid var(--line); border-radius: 14px; padding: 0; background: var(--panel); color: var(--ink); }
 dialog::backdrop { background: #0006; }
 .dialog-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .dialog-head h2 { margin-right: auto; }
+.badge {
+  display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px;
+  background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+.link { border: 0; background: none; cursor: pointer; color: var(--accent); padding: 0 0 0 8px; font-size: 12px; }
+.link:hover { text-decoration: underline; }
+.link:disabled { color: var(--muted); cursor: default; text-decoration: none; }
+.ping-res { font-size: 12px; color: var(--ink-2); }
+
+.msg-list { max-height: 70vh; overflow: auto; padding: 4px 16px 16px; }
+.msg { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.msg:last-child { border-bottom: 0; }
+.msg-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.msg-title h3 { font-size: 15px; }
+.msg.unread .msg-title h3::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin-right: 8px; vertical-align: middle; }
+.msg-body { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+dialog.popup { width: min(92vw, 520px); padding: 24px; }
+dialog.popup .actions { justify-content: flex-end; }
+
+.lat-body { max-height: 75vh; overflow: auto; padding: 4px 8px 12px; }
+.lat-body section + section { margin-top: 12px; border-top: 1px solid var(--line); }
+.lat-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 12px 0; }
+.lat-head h3 { font-size: 15px; }
+.lat-head .btn { margin-left: auto; padding: 5px 14px; }
+
 #log-text { margin: 0; padding: 12px 16px; max-height: 70vh; overflow: auto; font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; }
 
 .toast {

@@ -46,7 +46,7 @@ let busy = false;
 async function act(fn, okMsg) {
   if (busy) return;
   busy = true;
-  document.querySelectorAll("button.btn").forEach((b) => (b.disabled = true));
+  document.querySelectorAll("main button.btn").forEach((b) => (b.disabled = true));
   try {
     await fn();
     if (okMsg) toast(okMsg);
@@ -139,6 +139,13 @@ function render(st) {
   $("#panel").hidden = !panel;
   if (panel) $("#panel").href = panel;
   $("#account").textContent = st.user ? `${st.user} · ${(st.server || "").replace(/^https?:\/\//, "")}` : "";
+  $("#feedback").href = safeURL(st.feedback_url) || FEEDBACK;
+  const loggedIn = !["service_down", "needs_login", "logging_in"].includes(st.state);
+  $("#msg-btn").hidden = !loggedIn;
+  $("#msg-badge").hidden = !st.unread;
+  $("#msg-badge").textContent = st.unread > 99 ? "99+" : String(st.unread || "");
+  $("#lat-btn").hidden = st.state !== "running";
+  if (loggedIn) showPopup(st);
 
   // 新版本：fnOS 版通过安装新的应用包升级，不在这里自动安装
   const upd = st.update;
@@ -279,11 +286,191 @@ function renderPeers(st) {
       h("td", { class: "ip" }, p.ip),
       h("td", null, OS[p.os] || p.os || ""),
       h("td", null, via),
-      h("td", null, p.online && p.latency_ms > 0 ? Math.round(p.latency_ms) + " ms" : "—"),
+      h("td", null,
+        h("div", null, p.online && p.latency_ms > 0 ? Math.round(p.latency_ms) + " ms" : "—",
+          p.online && canPing() ? h("button", { class: "link", onclick: () => ping(p.ip), disabled: !!(pings.get(p.ip) || {}).running }, "测延迟") : ""),
+        pings.has(p.ip) ? h("div", { class: "ping-res" }, pingSummary(pings.get(p.ip))) : ""),
       h("td", null, p.rx_bytes || p.tx_bytes ? `${fmtBytes(p.rx_bytes)} / ${fmtBytes(p.tx_bytes)}` : "—"),
     );
   }));
 }
+
+// ---- 延迟检测 ----
+
+const FEEDBACK = "https://github.com/5ibug/meshnet/issues";
+const pings = new Map(); // 虚拟 IP → { running } | { res } | { err }
+let pingQueue = Promise.resolve();
+
+const canPing = () => info.admin && last && last.state === "running";
+const fmtMs = (v) => (v >= 10 ? Math.round(v) : v.toFixed(1)) + " ms";
+
+function pathText(r) {
+  if (r.path === "direct") return r.lan ? "局域网直连" : "直连";
+  if (r.path === "relay") return "中继" + (r.relay ? "（" + r.relay + "）" : "");
+  return "离线";
+}
+
+function pingSummary(p) {
+  if (p.running) return p.active ? "检测中…" : "排队中…";
+  if (p.err) return p.err;
+  const r = p.res;
+  if (r.error) return r.error;
+  if (!r.recv) return `全部超时 · ${pathText(r)}`;
+  return `平均 ${fmtMs(r.avg_ms)} · 丢包 ${Math.round(r.loss_pct)}% · ${pathText(r)}`;
+}
+
+// 测延迟：所有检测排队逐个进行，不并发
+function ping(ip) {
+  if ((pings.get(ip) || {}).running) return pingQueue;
+  pings.set(ip, { running: true });
+  pingChanged();
+  pingQueue = pingQueue.then(async () => {
+    pings.set(ip, { running: true, active: true });
+    pingChanged();
+    try {
+      pings.set(ip, { res: await api("POST", "ping", { peer: ip, count: 5 }) });
+    } catch (e) {
+      pings.set(ip, { err: e.message });
+    }
+    pingChanged();
+  });
+  return pingQueue;
+}
+
+function pingChanged() {
+  if (last && !$("#running").hidden) renderPeers(last);
+  if ($("#lat-dialog").open) renderLatSelf();
+}
+
+function renderLatSelf() {
+  const peers = ((last && last.peers) || []).slice().sort((a, b) => b.online - a.online);
+  $("#lat-run").disabled = !canPing() || !peers.some((p) => p.online);
+  $("#lat-self").replaceChildren(...(peers.length ? peers.map((p) => {
+    const st = pings.get(p.ip);
+    const r = st && st.res && !st.res.error && st.res.recv ? st.res : null;
+    let via = "—";
+    if (!p.online) via = h("span", { class: "via" }, "离线");
+    else if (st && st.res) via = h("span", { class: "via " + ({ direct: "direct", relay: "relay" }[st.res.path] || "") }, pathText(st.res));
+    const note = st && !r ? pingSummary(st) : "";
+    return h("tr", { class: p.online ? "" : "off" },
+      h("td", { class: "name" }, h("div", null, p.name), h("div", { class: "dns" }, p.ip)),
+      h("td", null, via),
+      h("td", null, r ? fmtMs(r.avg_ms) : note || "—"),
+      h("td", null, r ? `${fmtMs(r.min_ms)} / ${fmtMs(r.max_ms)}` : "—"),
+      h("td", null, st && st.res && st.res.sent ? `${Math.round(st.res.loss_pct)}%（${st.res.recv}/${st.res.sent}）` : "—"),
+      h("td", null, p.online && canPing() ? h("button", { class: "link", onclick: () => ping(p.ip), disabled: !!(st && st.running) }, "检测") : ""),
+    );
+  }) : [h("tr", null, h("td", { colspan: 6, class: "muted" }, "还没有其他设备。"))]));
+}
+
+async function loadLinks() {
+  const empty = $("#lat-links-empty");
+  try {
+    const r = await api("GET", "links");
+    const devs = new Map((r.devices || []).map((d) => [d.id, d]));
+    const self = (last && last.self) || {};
+    const isSelf = (id) => id === self.id || (devs.get(id) && self.ip && devs.get(id).ip === self.ip);
+    const links = (r.links || []).filter((l) => !isSelf(l.from) && !isSelf(l.to));
+    const name = (id) => (devs.get(id) ? devs.get(id).name : id);
+    $("#lat-links").replaceChildren(...links.map((l) => {
+      const via = l.direct ? (l.lan ? "局域网直连" : "直连") : "中继" + (l.relay ? "（" + l.relay + "）" : "");
+      return h("tr", null,
+        h("td", null, name(l.from)),
+        h("td", null, name(l.to)),
+        h("td", null, h("span", { class: "via " + (l.idle ? "" : l.direct ? "direct" : "relay") }, (l.idle ? "空闲 · " : "") + via)),
+        h("td", null, l.latency_ms > 0 ? fmtMs(l.latency_ms) + (l.idle ? "（上次）" : "") : "—"),
+        h("td", null, l.latency_ms > 0 || l.loss_pct ? Math.round(l.loss_pct || 0) + "%" : "—"),
+        h("td", null, fmtAgo(l.updated) || "—"),
+      );
+    }));
+    empty.hidden = links.length > 0;
+    empty.textContent = "暂时没有其他设备之间的连接数据。设备连接后会定期上报，0.7.0 之前的客户端不上报。";
+  } catch (e) {
+    $("#lat-links").replaceChildren();
+    empty.hidden = false;
+    empty.textContent = /\b404\b/.test(e.message) ? "服务器版本较旧，不支持查看其他设备之间的连接情况。" : e.message;
+  }
+}
+
+$("#lat-btn").addEventListener("click", () => {
+  $("#lat-dialog").showModal();
+  renderLatSelf();
+  loadLinks();
+});
+$("#lat-close").addEventListener("click", () => $("#lat-dialog").close());
+$("#lat-links-refresh").addEventListener("click", loadLinks);
+$("#lat-run").addEventListener("click", () => {
+  for (const p of (last && last.peers) || []) if (p.online) ping(p.ip);
+});
+
+// ---- 消息中心 ----
+
+function fmtTime(t) {
+  const d = validTime(t);
+  return d ? d.toLocaleString("zh-CN", { hour12: false }) : "";
+}
+
+function renderMessages(r) {
+  const msgs = r.messages || [];
+  $("#msg-list").replaceChildren(...(msgs.length ? msgs.map((m) =>
+    h("div", { class: "msg" + (m.read ? "" : " unread") },
+      h("div", { class: "msg-title" }, h("h3", null, m.title || "（无标题）"), m.kind === "popup" ? h("span", { class: "tag" }, "重要") : "",
+        h("span", { class: "muted" }, fmtTime(m.time))),
+      h("div", { class: "msg-body" }, m.body || ""))) // 纯文本：textContent，保留换行
+    : [h("p", { class: "empty" }, "没有消息。")]));
+}
+
+$("#msg-btn").addEventListener("click", async () => {
+  $("#msg-dialog").showModal();
+  $("#msg-list").replaceChildren(h("p", { class: "empty" }, "正在读取…"));
+  try {
+    const r = await api("GET", "messages");
+    renderMessages(r);
+    // 打开消息中心后把普通消息标为已读；强制公告由弹窗确认
+    const ids = (r.messages || []).filter((m) => !m.read && m.kind !== "popup").map((m) => m.id);
+    if (ids.length && info.admin) {
+      await api("POST", "messages/read", { ids }).catch(() => {});
+      refresh();
+    }
+  } catch (e) {
+    $("#msg-list").replaceChildren(h("p", { class: "empty" }, e.message));
+  }
+});
+$("#msg-close").addEventListener("click", () => $("#msg-dialog").close());
+
+// 强制公告：一次弹一条，只能点“知道了”关闭，确认后再弹下一条
+let popupID = null;
+const dismissed = new Set(); // 已确认的公告（标记已读之前，或不是管理员无法标记时）
+
+function showPopup(st) {
+  if (popupID != null) return;
+  const m = (st.popups || []).find((x) => !dismissed.has(x.id));
+  if (!m) return;
+  popupID = m.id;
+  $("#popup-title").textContent = m.title || "公告";
+  $("#popup-time").textContent = fmtTime(m.time);
+  $("#popup-body").textContent = m.body || "";
+  $("#popup-dialog").showModal();
+}
+
+$("#popup-dialog").addEventListener("cancel", (e) => e.preventDefault()); // Esc 不能关闭
+$("#popup-dialog").addEventListener("close", () => {
+  if (popupID != null) $("#popup-dialog").showModal(); // 没点“知道了”就被关掉了（浏览器强制关闭），重新打开
+});
+$("#popup-ok").addEventListener("click", async () => {
+  const id = popupID;
+  dismissed.add(id);
+  popupID = null;
+  $("#popup-dialog").close();
+  if (info.admin) {
+    try {
+      await api("POST", "messages/read", { ids: [id] });
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+  await refresh();
+});
 
 // ---- 日志 ----
 

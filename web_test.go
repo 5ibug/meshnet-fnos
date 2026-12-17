@@ -41,9 +41,15 @@ func newFakeMeshnet(t *testing.T) *fakeMeshnet {
 		f.body[r.URL.Path] = string(b)
 		switch r.URL.Path {
 		case "/status":
-			w.Write([]byte(`{"state":"running","version":"0.6.7"}`))
+			w.Write([]byte(`{"state":"running","version":"0.7.0"}`))
 		case "/login":
 			w.Write([]byte(`{"url":"https://mesh.example/auth/x","code":"ABCD"}`))
+		case "/messages", "/messages/read":
+			w.Write([]byte(`{"messages":[{"id":3,"kind":"notice","title":"t","body":"b","read":false}],"unread":1}`))
+		case "/links":
+			w.Write([]byte(`{"devices":[],"links":[]}`))
+		case "/ping":
+			w.Write([]byte(`{"peer":"nas","ip":"10.88.0.2","sent":5,"recv":5,"path":"direct"}`))
 		default:
 			if f.code != 0 {
 				w.WriteHeader(f.code)
@@ -294,5 +300,53 @@ func TestParseRoutes(t *testing.T) {
 	}
 	if got, _ := parseRoutes(nil); got == nil {
 		t.Fatal("空列表应编码为 []")
+	}
+}
+
+func TestMessagesAndLatency(t *testing.T) {
+	f := newFakeMeshnet(t)
+	s := newTestServer(f.sock)
+	// 只读接口：普通用户也能看
+	for _, p := range []string{"messages", "links"} {
+		w := do(s, "GET", "/app/net-5ibug-mesh/api/"+p, "", normalUser)
+		if w.Code != 200 {
+			t.Fatalf("GET %s: %d %s", p, w.Code, w.Body)
+		}
+	}
+	if !strings.Contains(f.reqs[0], "GET /messages") || f.reqs[1] != "GET /links" {
+		t.Fatalf("reqs = %v", f.reqs)
+	}
+
+	// 标记已读：必须给出具体 ID，空列表（后台服务会当成全部已读）被拒绝
+	for _, bad := range []string{`{}`, `{"ids":[]}`, `{"ids":"x"}`} {
+		if w := do(s, "POST", "/app/net-5ibug-mesh/api/messages/read", bad, admin, fromPage); w.Code != 400 {
+			t.Errorf("read %s: %d", bad, w.Code)
+		}
+	}
+	if w := do(s, "POST", "/app/net-5ibug-mesh/api/messages/read", `{"ids":[3]}`, normalUser, fromPage); w.Code != 403 {
+		t.Errorf("普通用户标记已读: %d", w.Code)
+	}
+	if w := do(s, "POST", "/app/net-5ibug-mesh/api/messages/read", `{"ids":[3,5]}`, admin, fromPage); w.Code != 200 {
+		t.Fatalf("read: %d %s", w.Code, w.Body)
+	}
+	if got := f.body["/messages/read"]; got != `{"ids":[3,5]}` {
+		t.Errorf("read body = %s", got)
+	}
+
+	// 测延迟：只接受 IP，次数限制在 1~10
+	for _, bad := range []string{`{}`, `{"peer":"nas"}`, `{"peer":"10.88.0.2/24"}`} {
+		if w := do(s, "POST", "/app/net-5ibug-mesh/api/ping", bad, admin, fromPage); w.Code != 400 {
+			t.Errorf("ping %s: %d", bad, w.Code)
+		}
+	}
+	if w := do(s, "POST", "/app/net-5ibug-mesh/api/ping", `{"peer":" 10.88.0.2 ","count":99}`, admin, fromPage); w.Code != 200 || !strings.Contains(w.Body.String(), `"path":"direct"`) {
+		t.Fatalf("ping: %d %s", w.Code, w.Body)
+	}
+	if got := f.body["/ping"]; got != `{"count":10,"peer":"10.88.0.2"}` {
+		t.Errorf("ping body = %s", got)
+	}
+	do(s, "POST", "/app/net-5ibug-mesh/api/ping", `{"peer":"10.88.0.3"}`, admin, fromPage)
+	if got := f.body["/ping"]; got != `{"count":5,"peer":"10.88.0.3"}` {
+		t.Errorf("ping body = %s", got)
 	}
 }
